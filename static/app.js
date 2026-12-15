@@ -1048,19 +1048,32 @@
     if (document.activeElement !== setRace) setRace.value = String(t.default_race_to);
 
     const lanBox = document.getElementById("lan-info-box");
-    const ips = d.lan_ips && d.lan_ips.length ? d.lan_ips : [];
+    const isLocalHost = ["localhost", "127.0.0.1"].includes(location.hostname);
+    const ips = isLocalHost && d.lan_ips && d.lan_ips.length ? d.lan_ips : [];
     const port = d.port || location.port || 8000;
+    const shareUrl = ips.length ? `http://${ips[0]}:${port}` : location.origin;
     lanBox.innerHTML = `
-      <div><strong>📱 參賽者手機掃描 / 連線網址：</strong></div>
-      <div style="margin-top:4px;">
-        ${
-          ips.length
-            ? ips.map((ip) => `<div><code>http://${esc(ip)}:${port}</code></div>`).join("")
-            : `<div><code>${esc(location.origin)}</code></div>`
-        }
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <strong>📱 參賽者手機連線網址：</strong>
+        <button type="button" class="btn btn-secondary btn-xs" id="btn-copy-share-url">📋 複製連線網址</button>
       </div>
-      <div class="muted-text" style="margin-top:4px;">同一 Wi-Fi 區網內的手機開啟上述網址，切換至「參賽者模式」即可查詢桌號與記分。</div>
+      <div style="margin-top:6px;">
+        <div><code>${esc(shareUrl)}</code></div>
+        ${ips.slice(1).map((ip) => `<div><code>http://${esc(ip)}:${port}</code></div>`).join("")}
+      </div>
+      <div class="muted-text" style="margin-top:4px;">將此網址傳給參賽者，手機瀏覽器開啟後輸入姓名與學號即可登入報到與計分。</div>
     `;
+    const copyBtn = document.getElementById("btn-copy-share-url");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+          showToast(`已複製網址：${shareUrl}`);
+        } catch (_) {
+          showToast("請長按或手動複製上方網址", true);
+        }
+      });
+    }
 
     const maintEl = document.getElementById("settings-tables-list");
     maintEl.innerHTML = d.tables

@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: pool-game-schedule
+    runtime: python
+    plan: free
+    buildCommand: ""
+    startCommand: python server.py

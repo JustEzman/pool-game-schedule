@@ -1,0 +1,12 @@
+# SQLite local tournament database
+tournament.db
+tournament.db-*
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Environment & OS files
+.env
+.DS_Store
+Thumbs.db

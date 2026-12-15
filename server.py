@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
-DB_PATH = BASE_DIR / "tournament.db"
+DB_PATH = Path(os.environ.get("DB_PATH", str(BASE_DIR / "tournament.db")))
 
 DB_LOCK = threading.RLock()
 SSE_LOCK = threading.Lock()
@@ -621,6 +621,7 @@ class TournamentHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "keep-alive")
+            self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
 
             q: queue.Queue = queue.Queue(maxsize=50)

@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>撞球賽事管理與即時記分系統</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">8</div>
+        <div class="brand-meta">
+          <div class="brand-title-row">
+            <h1 id="hdr-tournament-name">2026 全國撞球公開賽</h1>
+            <span class="pill pill-felt" id="hdr-game-type">9號球</span>
+            <span class="pill pill-gold" id="hdr-bracket-size">64強賽制</span>
+          </div>
+          <div class="brand-sub">
+            <span class="conn-dot" id="conn-dot"></span>
+            <span id="conn-text">即時同步連線中</span>
+            <span class="sep">·</span>
+            <span id="hdr-summary">載入中...</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="mode-switch" aria-label="使用模式切換">
+        <button class="mode-btn active" data-mode="player" id="nav-player">
+          <span class="mode-ico">🎱</span>
+          <span>參賽者模式</span>
+        </button>
+        <button class="mode-btn" data-mode="referee" id="nav-referee">
+          <span class="mode-ico">📋</span>
+          <span>裁判管理模式</span>
+          <span class="badge-alert hidden" id="nav-pending-badge">0</span>
+        </button>
+        <button class="mode-btn" data-mode="bracket" id="nav-bracket">
+          <span class="mode-ico">🏆</span>
+          <span id="nav-bracket-label">64人賽程表</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- ==================== PLAYER MODE ==================== -->
+      <section id="view-player" class="view-section">
+        <!-- Player Login Screen (shown until player logs in with referee-configured name + student ID) -->
+        <div id="player-login-screen" class="card lock-card" style="max-width:480px;margin:24px auto;">
+          <div class="empty-ball">🎱</div>
+          <h2>參賽者登入</h2>
+          <p class="muted-text">請輸入學號</p>
+          <form id="player-login-form" class="form-stack mt-md" style="text-align:left;">
+            <label>
+              <span>參賽姓名</span>
+              <input type="text" id="login-player-name" placeholder="請輸入您的報名姓名（例如：柯秉逸）" autocomplete="off" required />
+            </label>
+            <label>
+              <span>學號</span>
+              <input type="password" id="login-player-pin" placeholder="請輸入學號" autocomplete="off" required />
+            </label>
+            <button type="submit" class="btn btn-primary btn-lg mt-sm">進入我的頁面</button>
+          </form>
+        </div>
+
+        <!-- Logged-in Player's Personal Page -->
+        <div id="player-active-panel" class="hidden">
+          <div class="card player-identity-bar">
+            <div>
+              <span class="pill pill-felt">已驗證個人身分</span>
+              <strong id="player-identity-label" style="margin-left:8px;font-size:1.05rem;"></strong>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="btn-player-logout">🚪 登出帳號</button>
+          </div>
+
+          <!-- Current Status Hero -->
+          <div id="player-match-hero" class="card match-hero"></div>
+
+          <!-- Live Scoreboard (visible during in_progress) -->
+          <div id="player-scoreboard-card" class="card scoreboard-card hidden"></div>
+
+          <!-- Player's Match History -->
+          <div class="card">
+            <div class="card-head">
+              <h3>我的賽程紀錄</h3>
+            </div>
+            <div id="player-history-list" class="history-list"></div>
+          </div>
+        </div>
+
+        <!-- Public Table Board -->
+        <div class="card" style="margin-top:16px;">
+          <div class="card-head">
+            <h3>現場球桌即時動態</h3>
+            <span class="muted-text" id="player-table-summary"></span>
+          </div>
+          <div id="player-tables-strip" class="tables-strip"></div>
+        </div>
+      </section>
+
+      <!-- ==================== REFEREE MODE ==================== -->
+      <section id="view-referee" class="view-section hidden">
+        <!-- Referee PIN Lock Screen -->
+        <div id="referee-lock-screen" class="card lock-card">
+          <div class="empty-ball">🔐</div>
+          <h2>裁判管理模式需要權限驗證</h2>
+          <p class="muted-text">請輸入 4 位數裁判密碼以解鎖調度與審核功能（預設密碼：<code>8888</code>）</p>
+          <form id="referee-pin-form" class="pin-form">
+            <input
+              type="password"
+              id="referee-pin-input"
+              maxlength="4"
+              inputmode="numeric"
+              pattern="[0-9]{4}"
+              placeholder="請輸入 4 位數密碼"
+              autocomplete="off"
+              required
+            />
+            <button type="submit" class="btn btn-primary btn-lg">🔓 解鎖進入裁判模式</button>
+          </form>
+        </div>
+
+        <div id="referee-unlocked-content" class="hidden">
+        <!-- Referee Sub-navigation -->
+        <div class="subtabs-bar">
+          <div class="subtabs">
+            <button class="subtab active" data-reftab="console">⚡ 調度與審核主控台</button>
+            <button class="subtab" data-reftab="roster">👥 參賽選手名單 (<span id="ref-player-count">0</span>)</button>
+            <button class="subtab" data-reftab="settings">⚙️ 賽事與球桌設定</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="btn-referee-lock">🔒 鎖定登出裁判模式</button>
+        </div>
+
+        <!-- Tab 1: Console -->
+        <div id="reftab-console" class="reftab-panel">
+          <!-- KPIs -->
+          <div class="kpi-grid" id="ref-kpi-grid"></div>
+
+          <!-- Submitted Results Queue -->
+          <div class="card alert-panel" id="ref-submitted-panel">
+            <div class="card-head">
+              <div class="head-with-badge">
+                <h3>📨 待裁判核准的回傳結果</h3>
+                <span class="pill pill-warn" id="ref-submitted-count">0 場待審核</span>
+              </div>
+              <span class="muted-text">參賽者回傳比分後，請核准讓勝者晉級並釋放球桌</span>
+            </div>
+            <div id="ref-submitted-list" class="submitted-list"></div>
+          </div>
+
+          <!-- Table Status Grid -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>球桌調度面板</h3>
+                <span class="muted-text">點擊「一鍵自動派桌」可將空閒球桌依序指派給已就緒場次</span>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-primary" id="btn-auto-assign">⚡ 一鍵自動派桌</button>
+              </div>
+            </div>
+            <div id="ref-tables-grid" class="ref-tables-grid"></div>
+          </div>
+
+          <!-- Match List & Controls -->
+          <div class="card">
+            <div class="card-head wrap">
+              <h3>全賽程場次控制</h3>
+              <div class="filter-bar">
+                <select id="ref-filter-round">
+                  <option value="all">全部輪次</option>
+                </select>
+                <select id="ref-filter-status">
+                  <option value="all">全部狀態</option>
+                  <option value="pending_table">待派桌</option>
+                  <option value="waiting_confirm">等待雙方確認</option>
+                  <option value="in_progress">比賽進行中</option>
+                  <option value="pending_opponent_confirm">待對手確認比分</option>
+                  <option value="submitted">已回傳待審核</option>
+                  <option value="completed">已完成</option>
+                  <option value="waiting_players">等待晉級選手</option>
+                </select>
+                <input type="text" id="ref-filter-search" placeholder="搜尋選手或場次代碼..." />
+              </div>
+            </div>
+            <div id="ref-matches-table" class="matches-list"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Roster -->
+        <div id="reftab-roster" class="reftab-panel hidden">
+          <div class="card">
+            <div class="card-head wrap">
+              <div>
+                <h3>參賽選手管理（支援最多 64 人）</h3>
+                <p class="muted-text">修改名單後請點擊「依現有名單抽籤產生賽程」，系統將自動處理 64 強對戰位置與輪空（BYE）。</p>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-gold btn-demo-fill" data-count="16">🎲 16人測試排表</button>
+                <button class="btn btn-gold btn-demo-fill" data-count="32">🎲 32人測試排表</button>
+                <button class="btn btn-gold btn-demo-fill" data-count="64" id="btn-fill-demo-64">🎲 64人測試排表</button>
+                <button class="btn btn-primary" id="btn-generate-shuffle">🔀 隨機抽籤重排賽程</button>
+                <button class="btn btn-secondary" id="btn-generate-seeded">📊 依種子序排表</button>
+              </div>
+            </div>
+
+            <div class="roster-tools">
+              <div class="roster-add-box">
+                <h4>單筆新增選手（姓名 + 學號）</h4>
+                <div class="form-stack">
+                  <input type="text" id="add-player-name" placeholder="輸入選手姓名..." />
+                  <div class="inline-form">
+                    <input type="text" id="add-player-pin" placeholder="設定登入學號（密碼）..." />
+                    <button class="btn btn-primary" id="btn-add-player">新增</button>
+                  </div>
+                </div>
+              </div>
+              <div class="roster-import-box">
+                <h4>批次匯入選手名單（每行「姓名,學號」，最多 64 位）</h4>
+                <textarea id="bulk-players-text" rows="4" placeholder="每行一筆，格式：姓名,學號&#10;例如：&#10;柯秉逸,112001&#10;柯秉中,112002"></textarea>
+                <div class="btn-row mt-sm">
+                  <button class="btn btn-secondary" id="btn-import-replace">覆蓋現有名單並匯入</button>
+                  <button class="btn btn-ghost" id="btn-import-append">附加至現有名單</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="ref-roster-grid" class="roster-grid"></div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Settings -->
+        <div id="reftab-settings" class="reftab-panel hidden">
+          <div class="settings-grid">
+            <div class="card">
+              <div class="card-head">
+                <h3>賽事基本設定</h3>
+              </div>
+              <form id="settings-form" class="form-stack">
+                <label>
+                  <span>比賽名稱</span>
+                  <input type="text" id="set-name" required />
+                </label>
+                <div class="form-row-2">
+                  <label>
+                    <span>比賽項目</span>
+                    <select id="set-game-type">
+                      <option value="9號球">9號球 (9-Ball)</option>
+                      <option value="8號球">8號球 (8-Ball)</option>
+                      <option value="10號球">10號球 (10-Ball)</option>
+                      <option value="14-1">14-1 連續球</option>
+                      <option value="司諾克">司諾克 (Snooker)</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>賽制規模</span>
+                    <select id="set-bracket-size">
+                      <option value="64">64 人單淘汰賽</option>
+                      <option value="32">32 人單淘汰賽</option>
+                      <option value="16">16 人單淘汰賽</option>
+                      <option value="8">8 人單淘汰賽</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="form-row-2">
+                  <label>
+                    <span>現場球桌數 (1-64)</span>
+                    <input type="number" id="set-table-count" min="1" max="64" required />
+                  </label>
+                  <label>
+                    <span>預設搶局數 (Race To)</span>
+                    <input type="number" id="set-race-to" min="1" max="25" required />
+                  </label>
+                </div>
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-primary">儲存賽事設定</button>
+                </div>
+              </form>
+              <p class="muted-text mt-sm">註：修改「賽制規模」或「預設搶局數」後，若需套用到對戰樹請至「參賽選手名單」重新產生賽程。</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>球桌維護、密碼設定與區網連線</h3>
+              </div>
+              <div class="lan-box" id="lan-info-box"></div>
+              <form id="change-pin-form" class="form-stack mt-md" style="padding:14px;background:rgba(9,16,20,0.55);border:1px solid var(--border);border-radius:12px;">
+                <h4 style="margin:0;">🔐 修改裁判 4 位數密碼</h4>
+                <div class="form-row-2">
+                  <label>
+                    <span>原密碼</span>
+                    <input type="password" id="pin-old" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="目前密碼 (預設8888)" required />
+                  </label>
+                  <label>
+                    <span>新 4 位數密碼</span>
+                    <input type="password" id="pin-new" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="4位數字" required />
+                  </label>
+                </div>
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-secondary btn-sm">更新裁判密碼</button>
+                </div>
+              </form>
+              <h4 class="mt-md">球桌狀態切換（點擊切換空閒 / 維護中）</h4>
+              <div id="settings-tables-list" class="mini-tables-list"></div>
+            </div>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <!-- ==================== BRACKET VIEW ==================== -->
+      <section id="view-bracket" class="view-section hidden">
+        <div class="card bracket-shell">
+          <div class="card-head wrap">
+            <div>
+              <h3 id="bracket-title">即時對戰賽程圖</h3>
+              <span class="muted-text">點擊任一場次可查看球桌、雙方確認狀態與詳細比分</span>
+            </div>
+            <div class="filter-bar">
+              <div class="btn-group" id="bracket-region-btns">
+                <button class="btn btn-sm active" data-region="all">完整賽程</button>
+                <button class="btn btn-sm" data-region="top">上半區</button>
+                <button class="btn btn-sm" data-region="bottom">下半區</button>
+                <button class="btn btn-sm" data-region="finals">8強至決賽</button>
+              </div>
+              <input type="text" id="bracket-search" placeholder="高亮搜尋選手..." />
+            </div>
+          </div>
+          <div class="bracket-scroll" id="bracket-container"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Match Detail Modal (for Bracket click / Referee quick edit) -->
+  <div id="match-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-title">場次詳情</h3>
+        <button class="btn btn-ghost btn-xs" id="modal-close">✕</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

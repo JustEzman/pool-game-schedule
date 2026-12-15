@@ -39,8 +39,11 @@ DEFAULT_PLAYERS_64 = [
 
 
 def get_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn = sqlite3.connect(DB_PATH, timeout=30.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA synchronous = NORMAL")
+    conn.execute("PRAGMA busy_timeout = 10000")
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
@@ -624,7 +627,7 @@ class TournamentHandler(BaseHTTPRequestHandler):
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
 
-            q: queue.Queue = queue.Queue(maxsize=50)
+            q: queue.Queue = queue.Queue(maxsize=256)
             with SSE_LOCK:
                 SSE_CLIENTS.append(q)
             try:
@@ -1337,10 +1340,16 @@ class TournamentHandler(BaseHTTPRequestHandler):
         raise ValueError(f"未知的 API 路徑: {path}")
 
 
+class TournamentHTTPServer(ThreadingHTTPServer):
+    request_queue_size = 128
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 def main() -> None:
     init_db()
     port = int(os.environ.get("PORT", sys.argv[1] if len(sys.argv) > 1 else 8000))
-    server = ThreadingHTTPServer(("0.0.0.0", port), TournamentHandler)
+    server = TournamentHTTPServer(("0.0.0.0", port), TournamentHandler)
     ips = get_lan_ips()
     print("撞球比賽系統伺服器已啟動:", flush=True)
     print(f"  本機網址: http://localhost:{port}", flush=True)

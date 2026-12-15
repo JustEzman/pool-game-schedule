@@ -250,8 +250,9 @@
     ).textContent = `參賽 ${d.players.length} 人 · 進行中 ${activeCount} 場 · 空桌 ${availTables}/${d.tables.length}`;
 
     const badge = document.getElementById("nav-pending-badge");
+    const isRefereeUser = Boolean(state.refereeToken);
     badge.textContent = String(submittedCount);
-    badge.classList.toggle("hidden", submittedCount === 0);
+    badge.classList.toggle("hidden", !isRefereeUser || submittedCount === 0);
   }
 
   // ==================== RENDER PLAYER MODE ====================

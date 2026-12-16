@@ -69,7 +69,7 @@ def fit_bracket_size(player_count: int) -> int:
     return 64
 
 
-def round_label(round_num: int, total_rounds: int) -> str:
+def round_label(round_num: int, total_rounds: int, custom_count: int | None = None) -> str:
     remaining = 2 ** (total_rounds - round_num + 1)
     if remaining == 2:
         return "決賽"
@@ -77,6 +77,8 @@ def round_label(round_num: int, total_rounds: int) -> str:
         return "4強"
     if remaining == 8:
         return "8強"
+    if round_num == 1 and custom_count and custom_count != remaining:
+        return f"初賽 ({custom_count}強)"
     return f"{remaining}強"
 
 
@@ -271,13 +273,15 @@ def generate_bracket_internal(conn: sqlite3.Connection, shuffle: bool = False, a
 
     configured_size = int(t["bracket_size"])
     if auto_fit:
-        bracket_size = fit_bracket_size(len(players))
+        tree_size = fit_bracket_size(len(players))
+        display_size = len(players)
     else:
-        if len(players) > configured_size:
+        tree_size = fit_bracket_size(configured_size)
+        if len(players) > tree_size:
             raise ValueError(
                 f"目前名單共有 {len(players)} 人，超過設定的 {configured_size} 人賽制，請減少選手或調大賽制人數。"
             )
-        bracket_size = configured_size
+        display_size = configured_size
 
     if shuffle:
         random.shuffle(players)
@@ -288,12 +292,12 @@ def generate_bracket_internal(conn: sqlite3.Connection, shuffle: bool = False, a
     conn.execute("DELETE FROM matches")
     conn.execute("UPDATE tables SET status = 'available', current_match_id = NULL WHERE status != 'maintenance'")
 
-    total_rounds = bracket_size.bit_length() - 1
+    total_rounds = tree_size.bit_length() - 1
     default_race = int(t["default_race_to"])
 
     round_match_ids: dict[int, list[int]] = {}
     for r in range(1, total_rounds + 1):
-        count = bracket_size // (2 ** r)
+        count = tree_size // (2 ** r)
         prefix = match_code_prefix(r, total_rounds)
         round_match_ids[r] = []
         race_for_round = default_race
@@ -322,7 +326,7 @@ def generate_bracket_internal(conn: sqlite3.Connection, shuffle: bool = False, a
                 (next_mid, next_slot, mid),
             )
 
-    seed_positions = standard_seed_order(bracket_size)
+    seed_positions = standard_seed_order(tree_size)
     seed_to_player = {idx + 1: p["id"] for idx, p in enumerate(players)}
 
     for idx, mid in enumerate(round_match_ids[1]):
@@ -360,7 +364,7 @@ def generate_bracket_internal(conn: sqlite3.Connection, shuffle: bool = False, a
 
     conn.execute(
         "UPDATE tournaments SET status = 'active', bracket_size = ?, updated_at = ? WHERE id = 1",
-        (bracket_size, now),
+        (display_size, now),
     )
 
 
@@ -491,11 +495,12 @@ def build_state_payload(conn: sqlite3.Connection, include_player_pins: bool = Fa
         for r in conn.execute("SELECT * FROM matches ORDER BY round_num ASC, match_index ASC").fetchall()
     ]
     max_round = max((int(m["round_num"]) for m in matches), default=0)
-    total_rounds = max_round if max_round > 0 else (int(t["bracket_size"]).bit_length() - 1)
+    tree_size = fit_bracket_size(int(t["bracket_size"]))
+    total_rounds = max_round if max_round > 0 else (tree_size.bit_length() - 1)
     rounds = [
         {
             "round_num": r,
-            "label": round_label(r, total_rounds),
+            "label": round_label(r, total_rounds, int(t["bracket_size"])),
             "prefix": match_code_prefix(r, total_rounds),
         }
         for r in range(1, total_rounds + 1)
@@ -829,14 +834,20 @@ class TournamentHandler(BaseHTTPRequestHandler):
             self._require_referee()
             name = str(body.get("name", "")).strip()
             game_type = str(body.get("game_type", "9號球")).strip()
-            bracket_size = int(body.get("bracket_size", 64))
+            raw_size = int(body.get("bracket_size", 64))
             table_count = int(body.get("table_count", 16))
             default_race_to = int(body.get("default_race_to", 5))
 
             if not name:
                 raise ValueError("比賽名稱不可為空")
-            if bracket_size not in (8, 16, 32, 64):
-                raise ValueError("賽制人數僅支援 8, 16, 32, 64 人")
+            if raw_size < 2 or raw_size > 64:
+                raise ValueError("賽制人數需介於 2 至 64 人之間")
+            rounded_up = False
+            if raw_size % 2 == 1:
+                bracket_size = min(64, raw_size + 1)
+                rounded_up = True
+            else:
+                bracket_size = raw_size
             if table_count < 1 or table_count > 64:
                 raise ValueError("球桌數量需介於 1 至 64 桌之間")
             if default_race_to < 1 or default_race_to > 25:
@@ -869,7 +880,70 @@ class TournamentHandler(BaseHTTPRequestHandler):
                     if ex["status"] == "occupied":
                         raise ValueError(f"第 {ex['table_number']} 桌目前有比賽進行中，無法縮減桌數。")
                 conn.execute("DELETE FROM tables WHERE table_number > ?", (table_count,))
-            return {"message": "賽事設定已更新"}
+            msg = (
+                f"賽事設定已更新（單數 {raw_size} 人已自動進位為 {bracket_size} 人賽制）"
+                if rounded_up
+                else "賽事設定已更新"
+            )
+            return {"message": msg, "bracket_size": bracket_size}
+
+        if path == "/api/players/custom-count":
+            self._require_referee()
+            raw_count = int(body.get("count", 0))
+            if raw_count < 2 or raw_count > 64:
+                raise ValueError("自訂比賽人數需介於 2 至 64 人之間")
+            rounded_up = False
+            if raw_count % 2 == 1:
+                target_count = min(64, raw_count + 1)
+                rounded_up = True
+            else:
+                target_count = raw_count
+
+            existing = list(conn.execute("SELECT * FROM players ORDER BY seed ASC, id ASC").fetchall())
+            if len(existing) > target_count:
+                for extra in existing[target_count:]:
+                    revoke_player_tokens(extra["id"])
+                    conn.execute("DELETE FROM players WHERE id = ?", (extra["id"],))
+            elif len(existing) < target_count:
+                used_names = {p["name"] for p in existing}
+                max_seed = existing[-1]["seed"] if existing else 0
+                demo_idx = 0
+                while len(existing) < target_count:
+                    max_seed += 1
+                    candidate = None
+                    while demo_idx < len(DEFAULT_PLAYERS_64):
+                        nm = DEFAULT_PLAYERS_64[demo_idx]
+                        demo_idx += 1
+                        if nm not in used_names:
+                            candidate = nm
+                            break
+                    if not candidate:
+                        candidate = f"參賽者{max_seed}"
+                    used_names.add(candidate)
+                    cur = conn.execute(
+                        "INSERT INTO players (seed, name, club, player_pin) VALUES (?, ?, '', ?)",
+                        (max_seed, candidate, str(1000 + max_seed)),
+                    )
+                    existing.append({"id": cur.lastrowid, "seed": max_seed, "name": candidate})
+
+            conn.execute(
+                "UPDATE tournaments SET bracket_size = ?, updated_at = ? WHERE id = 1",
+                (target_count, now),
+            )
+            shuffle = bool(body.get("shuffle", False))
+            generate_bracket_internal(conn, shuffle=shuffle, auto_fit=True)
+            msg = (
+                f"輸入為單數 {raw_count} 人，已自動進位為 {target_count} 人並產生「{target_count}人賽程表」！"
+                if rounded_up
+                else f"已產生「{target_count}人賽程表」（共 {target_count} 名選手）！"
+            )
+            return {
+                "requested_count": raw_count,
+                "actual_count": target_count,
+                "rounded_up": rounded_up,
+                "bracket_size": target_count,
+                "message": msg,
+            }
 
         if path == "/api/players/import":
             self._require_referee()

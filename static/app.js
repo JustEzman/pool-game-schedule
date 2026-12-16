@@ -1042,7 +1042,8 @@
     const setName = document.getElementById("set-name");
     if (document.activeElement !== setName) setName.value = t.name;
     document.getElementById("set-game-type").value = t.game_type;
-    document.getElementById("set-bracket-size").value = String(t.bracket_size);
+    const setBracket = document.getElementById("set-bracket-size");
+    if (document.activeElement !== setBracket) setBracket.value = String(t.bracket_size);
     const setTbl = document.getElementById("set-table-count");
     if (document.activeElement !== setTbl) setTbl.value = String(t.table_count);
     const setRace = document.getElementById("set-race-to");
@@ -1400,6 +1401,21 @@
     document.getElementById("ref-filter-search").addEventListener("input", (e) => {
       state.refFilterSearch = e.target.value;
       renderRefereeMode();
+    });
+
+    document.getElementById("custom-count-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const inp = document.getElementById("custom-player-count");
+      try {
+        const res = await apiPost("/api/players/custom-count", {
+          count: Number(inp.value),
+          shuffle: false,
+        });
+        inp.value = String(res.actual_count);
+        showToast(res.message || `已產生 ${res.actual_count} 人賽程表`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
     });
 
     document.querySelectorAll(".btn-demo-fill").forEach((btn) => {

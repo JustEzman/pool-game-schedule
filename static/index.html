@@ -212,6 +212,19 @@
               </div>
             </div>
 
+            <div class="card" style="background:rgba(9,16,20,0.55);margin-bottom:16px;padding:14px;">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+                <div>
+                  <h4 style="margin:0;">🎯 自訂比賽人數（自動產生賽程表）</h4>
+                  <div class="muted-text" style="margin-top:2px;">輸入 2–64 的人數（例如 20）；若輸入<strong>單數</strong>（例如 19），系統會自動人數 +1 產生 20 人賽程表。</div>
+                </div>
+                <form id="custom-count-form" class="inline-form" style="min-width:260px;">
+                  <input type="number" id="custom-player-count" min="2" max="64" placeholder="輸入比賽人數 (如 20)" required />
+                  <button type="submit" class="btn btn-gold">產生賽程表</button>
+                </form>
+              </div>
+            </div>
+
             <div class="roster-tools">
               <div class="roster-add-box">
                 <h4>單筆新增選手（姓名 + 學號）</h4>
@@ -261,13 +274,17 @@
                     </select>
                   </label>
                   <label>
-                    <span>賽制規模</span>
-                    <select id="set-bracket-size">
-                      <option value="64">64 人單淘汰賽</option>
-                      <option value="32">32 人單淘汰賽</option>
-                      <option value="16">16 人單淘汰賽</option>
-                      <option value="8">8 人單淘汰賽</option>
-                    </select>
+                    <span>自訂賽制人數 (2-64，單數自動 +1)</span>
+                    <input type="number" id="set-bracket-size" min="2" max="64" list="bracket-size-presets" required />
+                    <datalist id="bracket-size-presets">
+                      <option value="8"></option>
+                      <option value="16"></option>
+                      <option value="20"></option>
+                      <option value="24"></option>
+                      <option value="32"></option>
+                      <option value="48"></option>
+                      <option value="64"></option>
+                    </datalist>
                   </label>
                 </div>
                 <div class="form-row-2">

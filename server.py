@@ -467,8 +467,8 @@ def delete_player_anytime_internal(conn: sqlite3.Connection, pid: int) -> dict:
     return {"deleted_name": player["name"], "walkovers": walkovers}
 
 
-def build_state_payload(conn: sqlite3.Connection, include_player_pins: bool = False) -> dict:
-    # Intentionally omit referee_pin; include player student_id only for authenticated referees
+def build_state_payload(conn: sqlite3.Connection) -> dict:
+    # Intentionally omit referee_pin from public state payload
     t = dict(
         conn.execute(
             """
@@ -477,18 +477,15 @@ def build_state_payload(conn: sqlite3.Connection, include_player_pins: bool = Fa
             """
         ).fetchone()
     )
-    players = []
-    for r in conn.execute("SELECT id, seed, name, club, player_pin FROM players ORDER BY seed ASC, id ASC").fetchall():
-        item = {
+    players = [
+        {
             "id": r["id"],
             "seed": r["seed"],
             "name": r["name"],
             "club": r["club"],
-            "has_pin": bool(r["player_pin"]),
         }
-        if include_player_pins:
-            item["student_id"] = r["player_pin"]
-        players.append(item)
+        for r in conn.execute("SELECT id, seed, name, club FROM players ORDER BY seed ASC, id ASC").fetchall()
+    ]
     tables = [dict(r) for r in conn.execute("SELECT * FROM tables ORDER BY table_number ASC").fetchall()]
     matches = [
         dict(r)
@@ -612,11 +609,10 @@ class TournamentHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/state":
-            is_ref = self._is_referee_authed()
             with DB_LOCK:
                 conn = get_conn()
                 try:
-                    payload = build_state_payload(conn, include_player_pins=is_ref)
+                    payload = build_state_payload(conn)
                     payload["lan_ips"] = get_lan_ips()
                     payload["port"] = self.server.server_port
                 finally:
@@ -733,13 +729,12 @@ class TournamentHandler(BaseHTTPRequestHandler):
             return
 
         try:
-            is_ref = self._is_referee_authed()
             with DB_LOCK:
                 conn = get_conn()
                 try:
                     result = self._route_post(conn, path, body)
                     conn.commit()
-                    state = build_state_payload(conn, include_player_pins=is_ref)
+                    state = build_state_payload(conn)
                 finally:
                     conn.close()
             broadcast_event("state_updated", {"action": path})
@@ -754,14 +749,11 @@ class TournamentHandler(BaseHTTPRequestHandler):
     def _route_post(self, conn: sqlite3.Connection, path: str, body: dict) -> dict | None:
         now = time.time()
 
-        # Player login by referee-configured name + student ID (學號)
+        # Player login by name only
         if path == "/api/player/login":
             name = str(body.get("name", "")).strip()
-            student_id = str(body.get("pin", body.get("student_id", ""))).strip()
             if not name:
                 raise ValueError("請輸入您的參賽姓名")
-            if not student_id:
-                raise ValueError("請輸入學號")
 
             matches_by_name = list(
                 conn.execute(
@@ -774,11 +766,6 @@ class TournamentHandler(BaseHTTPRequestHandler):
                 raise ValueError(f"名單中有多位同名選手「{name}」，請聯繫裁判協助區分姓名。")
 
             p = matches_by_name[0]
-            if not p["player_pin"]:
-                raise PermissionDenied("裁判尚未為此選手設定學號，請聯繫裁判設定後再登入。")
-            if p["player_pin"].strip().lower() != student_id.lower():
-                raise PermissionDenied("姓名或學號錯誤，請確認後重試或聯繫裁判。")
-
             token = secrets.token_hex(24)
             with AUTH_LOCK:
                 PLAYER_TOKENS[token] = p["id"]
@@ -808,7 +795,6 @@ class TournamentHandler(BaseHTTPRequestHandler):
             self._require_referee()
             pid = int(body.get("player_id", 0))
             name = str(body.get("name", "")).strip()
-            student_id = str(body.get("student_id", body.get("pin", ""))).strip()
             p = conn.execute("SELECT * FROM players WHERE id = ?", (pid,)).fetchone()
             if not p:
                 raise ValueError("找不到該選手")
@@ -819,16 +805,8 @@ class TournamentHandler(BaseHTTPRequestHandler):
             ).fetchone()
             if dup:
                 raise ValueError(f"名單中已有「{name}」，請使用不重複的姓名。")
-            if not student_id:
-                raise ValueError("請設定選手學號（登入密碼）")
-            conn.execute(
-                "UPDATE players SET name = ?, player_pin = ? WHERE id = ?",
-                (name, student_id, pid),
-            )
-            # If student_id changed, revoke old active tokens so old sessions must re-login
-            if student_id != p["player_pin"]:
-                revoke_player_tokens(pid)
-            return {"message": f"已更新「{name}」的資料與學號"}
+            conn.execute("UPDATE players SET name = ? WHERE id = ?", (name, pid))
+            return {"message": f"已更新選手姓名為「{name}」"}
 
         if path == "/api/tournament/update":
             self._require_referee()
@@ -1023,12 +1001,9 @@ class TournamentHandler(BaseHTTPRequestHandler):
         if path == "/api/players/add":
             self._require_referee()
             name = str(body.get("name", "")).strip()
-            student_id = str(body.get("student_id", body.get("pin", ""))).strip()
             club = str(body.get("club", "")).strip()
             if not name:
                 raise ValueError("選手姓名不可為空")
-            if not student_id:
-                raise ValueError("請設定該選手的學號（登入密碼）")
             dup = conn.execute(
                 "SELECT id FROM players WHERE LOWER(TRIM(name)) = LOWER(?)", (name,)
             ).fetchone()
@@ -1039,10 +1014,10 @@ class TournamentHandler(BaseHTTPRequestHandler):
                 raise ValueError("目前最多支援 64 名選手")
             max_seed = conn.execute("SELECT COALESCE(MAX(seed), 0) FROM players").fetchone()[0]
             conn.execute(
-                "INSERT INTO players (seed, name, club, player_pin) VALUES (?, ?, ?, ?)",
-                (max_seed + 1, name, club, student_id),
+                "INSERT INTO players (seed, name, club, player_pin) VALUES (?, ?, ?, '')",
+                (max_seed + 1, name, club),
             )
-            return {"message": f"已新增選手「{name}」（學號：{student_id}）"}
+            return {"message": f"已新增選手「{name}」"}
 
         if path == "/api/players/delete":
             self._require_referee()

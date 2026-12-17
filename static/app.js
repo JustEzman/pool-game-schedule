@@ -959,23 +959,18 @@
       });
     }
 
-    // Roster Grid (Referee manages each player's name & student_id, and can delete anytime)
+    // Roster Grid (Referee manages player names and can delete anytime)
     const rosterEl = document.getElementById("ref-roster-grid");
     rosterEl.innerHTML = d.players
       .map(
         (p) => `
         <div class="roster-item">
           <div style="min-width:0;">
-            <div>
-              <span class="seed-tag">#${p.seed}</span>
-              <strong style="margin-left:6px;">${esc(p.name)}</strong>
-            </div>
-            <div class="muted-text" style="font-size:0.78rem;margin-top:2px;">
-              學號：${p.student_id ? `<code>${esc(p.student_id)}</code>` : `<span style="color:#fca5a5;">尚未設定</span>`}
-            </div>
+            <span class="seed-tag">#${p.seed}</span>
+            <strong style="margin-left:6px;">${esc(p.name)}</strong>
           </div>
           <div class="btn-row" style="flex-shrink:0;">
-            <button class="btn btn-secondary btn-xs btn-edit-player" data-pid="${p.id}" title="修改姓名與學號">編輯</button>
+            <button class="btn btn-secondary btn-xs btn-edit-player" data-pid="${p.id}" title="修改選手姓名">編輯</button>
             <button class="btn btn-danger btn-xs btn-del-player" data-pid="${p.id}" data-name="${esc(p.name)}" title="隨時從賽程移除此選手">刪除</button>
           </div>
         </div>
@@ -987,17 +982,13 @@
       btn.addEventListener("click", () => {
         const p = playerMap.get(Number(btn.dataset.pid));
         if (!p) return;
-        document.getElementById("modal-title").textContent = `編輯選手資料 (#${p.seed})`;
+        document.getElementById("modal-title").textContent = `編輯選手姓名 (#${p.seed})`;
         const body = document.getElementById("modal-body");
         body.innerHTML = `
           <form id="edit-player-form" class="form-stack">
             <label>
               <span>參賽姓名</span>
               <input type="text" id="ep-name" value="${esc(p.name)}" required />
-            </label>
-            <label>
-              <span>學號（參賽者登入密碼）</span>
-              <input type="text" id="ep-sid" value="${esc(p.student_id || "")}" placeholder="請輸入學號" required />
             </label>
             <div class="btn-row mt-sm">
               <button type="submit" class="btn btn-primary">儲存變更</button>
@@ -1011,9 +1002,8 @@
             const res = await apiPost("/api/players/update", {
               player_id: p.id,
               name: document.getElementById("ep-name").value.trim(),
-              student_id: document.getElementById("ep-sid").value.trim(),
             });
-            showToast(res.message || "已更新選手資料");
+            showToast(res.message || "已更新選手姓名");
             document.getElementById("match-modal").classList.add("hidden");
           } catch (err) {
             showToast(err.message, true);
@@ -1063,7 +1053,7 @@
         <div><code>${esc(shareUrl)}</code></div>
         ${ips.slice(1).map((ip) => `<div><code>http://${esc(ip)}:${port}</code></div>`).join("")}
       </div>
-      <div class="muted-text" style="margin-top:4px;">將此網址傳給參賽者，手機瀏覽器開啟後輸入姓名與學號即可登入報到與計分。</div>
+      <div class="muted-text" style="margin-top:4px;">將此網址傳給參賽者，手機瀏覽器開啟後輸入姓名即可登入報到與計分。</div>
     `;
     const copyBtn = document.getElementById("btn-copy-share-url");
     if (copyBtn) {
@@ -1344,15 +1334,13 @@
       }
     });
 
-    // Player Login & Logout
+    // Player Login & Logout (name only)
     document.getElementById("player-login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const nameInp = document.getElementById("login-player-name");
-      const pinInp = document.getElementById("login-player-pin");
       try {
         const res = await apiPost("/api/player/login", {
           name: nameInp.value.trim(),
-          pin: pinInp.value.trim(),
         });
         state.playerToken = res.token;
         state.selectedPlayerId = res.player.id;
@@ -1360,7 +1348,6 @@
         sessionStorage.setItem("bt_player_token", res.token);
         sessionStorage.setItem("bt_player_id", String(res.player.id));
         nameInp.value = "";
-        pinInp.value = "";
         showToast(res.message || "登入成功");
         renderAll();
       } catch (err) {
@@ -1454,14 +1441,11 @@
 
     document.getElementById("btn-add-player").addEventListener("click", async () => {
       const nameInp = document.getElementById("add-player-name");
-      const pinInp = document.getElementById("add-player-pin");
       try {
         const res = await apiPost("/api/players/add", {
           name: nameInp.value,
-          student_id: pinInp.value,
         });
         nameInp.value = "";
-        pinInp.value = "";
         showToast(res.message || "已新增選手");
       } catch (err) {
         showToast(err.message, true);

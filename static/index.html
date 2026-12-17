@@ -53,19 +53,15 @@
     <main class="main-content">
       <!-- ==================== PLAYER MODE ==================== -->
       <section id="view-player" class="view-section">
-        <!-- Player Login Screen (shown until player logs in with referee-configured name + student ID) -->
+        <!-- Player Login Screen (shown until player logs in with name) -->
         <div id="player-login-screen" class="card lock-card" style="max-width:480px;margin:24px auto;">
           <div class="empty-ball">🎱</div>
           <h2>參賽者登入</h2>
-          <p class="muted-text">請輸入學號</p>
+          <p class="muted-text">請輸入您的參賽姓名以進入自己的賽程頁面</p>
           <form id="player-login-form" class="form-stack mt-md" style="text-align:left;">
             <label>
               <span>參賽姓名</span>
               <input type="text" id="login-player-name" placeholder="請輸入您的報名姓名（例如：柯秉逸）" autocomplete="off" required />
-            </label>
-            <label>
-              <span>學號</span>
-              <input type="password" id="login-player-pin" placeholder="請輸入學號" autocomplete="off" required />
             </label>
             <button type="submit" class="btn btn-primary btn-lg mt-sm">進入我的頁面</button>
           </form>
@@ -227,18 +223,15 @@
 
             <div class="roster-tools">
               <div class="roster-add-box">
-                <h4>單筆新增選手（姓名 + 學號）</h4>
-                <div class="form-stack">
+                <h4>單筆新增選手</h4>
+                <div class="inline-form">
                   <input type="text" id="add-player-name" placeholder="輸入選手姓名..." />
-                  <div class="inline-form">
-                    <input type="text" id="add-player-pin" placeholder="設定登入學號（密碼）..." />
-                    <button class="btn btn-primary" id="btn-add-player">新增</button>
-                  </div>
+                  <button class="btn btn-primary" id="btn-add-player">新增</button>
                 </div>
               </div>
               <div class="roster-import-box">
-                <h4>批次匯入選手名單（每行「姓名,學號」，最多 64 位）</h4>
-                <textarea id="bulk-players-text" rows="4" placeholder="每行一筆，格式：姓名,學號&#10;例如：&#10;柯秉逸,112001&#10;柯秉中,112002"></textarea>
+                <h4>批次匯入選手名單（每行一位，最多 64 位）</h4>
+                <textarea id="bulk-players-text" rows="4" placeholder="貼上選手名單，每行一位姓名...&#10;例如：&#10;柯秉逸&#10;柯秉中"></textarea>
                 <div class="btn-row mt-sm">
                   <button class="btn btn-secondary" id="btn-import-replace">覆蓋現有名單並匯入</button>
                   <button class="btn btn-ghost" id="btn-import-append">附加至現有名單</button>
